@@ -1,0 +1,14 @@
+# Build output
+build/
+*.apk
+*.aab
+
+# Signing keys — never commit these.
+# build.sh generates a local debug keystore on first run if missing.
+*.keystore
+*.jks
+
+# OS / editor noise
+.DS_Store
+.idea/
+*.iml

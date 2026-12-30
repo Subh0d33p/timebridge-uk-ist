@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">TimeBridge</string>
+    <string name="widget_name">TimeBridge — UK ⇄ IST</string>
+    <string name="widget_description">UK ⇄ IST converter: live London (GMT/BST) and Kolkata (IST) clocks with a meeting-time converter.</string>
+</resources>

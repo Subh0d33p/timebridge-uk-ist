@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Two opposing white arrows (time both ways) with a red dot, on black.
+     Original motif; no Nothing branding. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <!-- top arrow, pointing right -->
+    <path
+        android:fillColor="#FFFFFF"
+        android:pathData="M30,40 h38 v-6 l14,9 l-14,9 v-6 h-38 z" />
+    <!-- bottom arrow, pointing left -->
+    <path
+        android:fillColor="#FFFFFF"
+        android:pathData="M78,62 h-38 v-6 l-14,9 l14,9 v-6 h38 z" />
+    <!-- red accent dot -->
+    <path
+        android:fillColor="#E53935"
+        android:pathData="M54,49 m-5,0 a5,5 0 1,0 10,0 a5,5 0 1,0 -10,0" />
+</vector>

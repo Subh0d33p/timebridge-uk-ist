@@ -23,6 +23,17 @@ public class TimeConvTest {
         }
     }
 
+    private static boolean allRowsOnGrid(Instant selected, ZoneId zone) {
+        for (int i = 0; i < TimeConv.ROW_COUNT; i++) {
+            int minute = TimeConv.rowInstant(selected, i)
+                    .atZone(zone).getMinute();
+            if (minute != 0 && minute != 30) {
+                return false;
+            }
+        }
+        return true;
+    }
+
     private static Instant at(String localDateTime, ZoneId zone) {
         return LocalDateTime.parse(localDateTime).atZone(zone).toInstant();
     }
@@ -109,6 +120,139 @@ public class TimeConvTest {
         // Default selection is 9:00am London today.
         check("default selection",
                 TimeConv.defaultSelected(now), at("2027-01-20T09:00", london));
+
+
+        // Minute precision (v1.1 wheels): exact minutes survive conversion.
+        // 12:38 London winter (GMT) -> 18:08 IST.
+        r = TimeConv.convert(at("2027-01-15T12:38", london), true);
+        check("12:38 London winter -> IST",
+                TimeConv.formatTime(r.target.toLocalTime()), "6:08pm");
+        check("12:38 copy text",
+                TimeConv.copyText(at("2027-01-15T12:38", london), true),
+                "12:38pm London (GMT) = 6:08pm IST \u00B7 Fri 15 Jan");
+        // 21:19 IST winter -> 15:49 London.
+        r = TimeConv.convert(at("2027-01-15T21:19", kolkata), false);
+        check("21:19 IST winter -> London",
+                TimeConv.formatTime(r.target.toLocalTime()), "3:49pm");
+        check("21:19 IST day delta", r.dayDelta, 0L);
+        // BST minute precision: 12:38 London summer -> 17:08 IST.
+        r = TimeConv.convert(at("2027-07-15T12:38", london), true);
+        check("12:38 London summer -> IST",
+                TimeConv.formatTime(r.target.toLocalTime()), "5:08pm");
+        // 21:19 IST summer -> 16:49 London (BST).
+        r = TimeConv.convert(at("2027-07-15T21:19", kolkata), false);
+        check("21:19 IST summer -> London",
+                TimeConv.formatTime(r.target.toLocalTime()), "4:49pm");
+        // Widget rows sit on the half-hour grid (Roy, v1.1.4): an exact
+        // app selection of 12:38 centres the widget on 12:30, rows
+        // 12:00 / 12:30 / 13:00 UK = 5:30 / 6:00 / 6:30pm IST winter.
+        java.time.Instant sel1238 = at("2027-01-15T12:38", london);
+        check("snap 12:38 -> 12:30",
+                TimeConv.snapToHalfHour(sel1238),
+                at("2027-01-15T12:30", london));
+        check("snap 6:11 -> 6:00",
+                TimeConv.snapToHalfHour(at("2026-12-31T06:11", london)),
+                at("2026-12-31T06:00", london));
+        check("snap 6:16 -> 6:30",
+                TimeConv.snapToHalfHour(at("2026-12-31T06:16", london)),
+                at("2026-12-31T06:30", london));
+        check("snap 5:40 -> 5:30",
+                TimeConv.snapToHalfHour(at("2026-12-31T17:40", london)),
+                at("2026-12-31T17:30", london));
+        check("snap tie 6:15 -> 6:30 (up)",
+                TimeConv.snapToHalfHour(at("2026-12-31T06:15", london)),
+                at("2026-12-31T06:30", london));
+        check("snap on-grid 7:30 stays",
+                TimeConv.snapToHalfHour(at("2026-12-31T07:30", london)),
+                at("2026-12-31T07:30", london));
+        // BST: grid is still :00/:30 UK, :30/:00 IST.
+        check("snap BST 12:38 -> 12:30 UK",
+                TimeConv.formatTime(TimeConv.snapToHalfHour(
+                        at("2027-07-15T12:38", london))
+                        .atZone(london).toLocalTime()), "12:30pm");
+        check("snap BST IST on :00",
+                TimeConv.formatTime(TimeConv.snapToHalfHour(
+                        at("2027-07-15T12:38", london))
+                        .atZone(kolkata).toLocalTime()), "5:00pm");
+
+        // Widget pair-list rows: 144 rows over 3 days, centre = snapped
+        // selection, always :00/:30 UK, each row a matched UK/IST pair.
+        check("row count spans 3 days", TimeConv.ROW_COUNT, 144);
+        check("centre row is snapped selection",
+                TimeConv.rowInstant(sel1238, TimeConv.SELECTED_ROW_INDEX),
+                at("2027-01-15T12:30", london));
+        check("row above centre on grid (UK)",
+                TimeConv.formatTime(TimeConv.rowInstant(
+                        sel1238, TimeConv.SELECTED_ROW_INDEX - 1)
+                        .atZone(london).toLocalTime()), "12:00pm");
+        check("row below centre IST matches",
+                TimeConv.formatTime(TimeConv.rowInstant(
+                        sel1238, TimeConv.SELECTED_ROW_INDEX + 1)
+                        .atZone(kolkata).toLocalTime()), "6:30pm");
+        check("every row UK minute is 00 or 30",
+                allRowsOnGrid(sel1238, london), true);
+        check("first row is 36h before snapped selection",
+                TimeConv.rowInstant(sel1238, 0),
+                at("2027-01-15T12:30", london).minusSeconds(36 * 3600L));
+        check("last row is 35.5h after snapped selection",
+                TimeConv.rowInstant(sel1238, TimeConv.ROW_COUNT - 1),
+                at("2027-01-15T12:30", london)
+                        .plusSeconds(35 * 3600L + 1800L));
+        // Tapping a widget row selects that half-hour pair exactly:
+        // row above centre of a 5:40pm selection is 5:00pm UK.
+        check("tap row above gives exact half hour",
+                TimeConv.rowInstant(at("2026-12-31T17:40", london),
+                        TimeConv.SELECTED_ROW_INDEX - 1),
+                at("2026-12-31T17:00", london));
+        // A late-evening row carries the +1 day marker on the IST side.
+        java.time.Instant rowEvening = TimeConv.rowInstant(
+                at("2027-01-15T20:00", london), TimeConv.SELECTED_ROW_INDEX);
+        check("evening row IST time",
+                TimeConv.formatTime(rowEvening.atZone(kolkata).toLocalTime()),
+                "1:30am");
+        check("evening row day delta",
+                java.time.temporal.ChronoUnit.DAYS.between(
+                        rowEvening.atZone(london).toLocalDate(),
+                        rowEvening.atZone(kolkata).toLocalDate()), 1L);
+        // Yesterday selections survive normalisation (list browsing);
+        // only stale selections older than yesterday roll to today.
+        check("yesterday selection kept",
+                TimeConv.normalizeSelected(
+                        at("2027-01-19T23:30", london), true, now),
+                at("2027-01-19T23:30", london));
+
+        // App->widget sync: app selection 6:11am London (exact minutes
+        // kept in the app) centres the widget on the nearest half hour:
+        // rows 5:30 / 6:00 / 6:30 UK = 11:00 / 11:30 / 12:00 IST.
+        java.time.Instant sel611 = at("2026-12-31T06:11", london);
+        check("sync row above UK",
+                TimeConv.formatTime(TimeConv.rowInstant(
+                        sel611, TimeConv.FIRST_VISIBLE_ROW_INDEX)
+                        .atZone(london).toLocalTime()), "5:30am");
+        check("sync middle row UK",
+                TimeConv.formatTime(TimeConv.rowInstant(
+                        sel611, TimeConv.SELECTED_ROW_INDEX)
+                        .atZone(london).toLocalTime()), "6:00am");
+        check("sync row below UK",
+                TimeConv.formatTime(TimeConv.rowInstant(
+                        sel611, TimeConv.SELECTED_ROW_INDEX + 1)
+                        .atZone(london).toLocalTime()), "6:30am");
+        check("sync middle row IST",
+                TimeConv.formatTime(TimeConv.rowInstant(
+                        sel611, TimeConv.SELECTED_ROW_INDEX)
+                        .atZone(kolkata).toLocalTime()), "11:30am");
+        // Centring index math: exactly 3 visible rows, selected in the
+        // middle, scroll steps straddle the selection.
+        check("visible rows", TimeConv.VISIBLE_ROWS, 3);
+        check("first visible is selected-1",
+                TimeConv.FIRST_VISIBLE_ROW_INDEX,
+                TimeConv.SELECTED_ROW_INDEX - 1);
+        check("center step1 above selection",
+                TimeConv.CENTER_STEP1_INDEX,
+                TimeConv.SELECTED_ROW_INDEX - 2);
+        check("center step2 below selection",
+                TimeConv.CENTER_STEP2_INDEX,
+                TimeConv.SELECTED_ROW_INDEX + 1);
 
         System.out.println(failures == 0
                 ? "ALL TESTS PASSED" : failures + " TEST(S) FAILED");

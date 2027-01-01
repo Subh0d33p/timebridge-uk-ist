@@ -32,6 +32,30 @@ for f in "$ANDROID_JAR" "$BUILD_TOOLS/aapt2" "$BUILD_TOOLS/d8" \
     fi
 done
 
+echo "== Checking widget layouts use RemoteViews-safe views =="
+# RemoteViews can only inflate a fixed allowlist of view types in the
+# launcher process. A plain <View> (or any custom view) in a widget
+# layout makes the whole widget fail with "Can't load widget" — that
+# shipped once (v1.1.2 spacers), so fail the build instead.
+REMOTE_VIEWS_ALLOWED=" LinearLayout FrameLayout RelativeLayout GridLayout ListView GridView StackView AdapterViewFlipper ViewFlipper TextView Button ImageView ImageButton ProgressBar Chronometer TextClock AnalogClock "
+for layout in widget_layout.xml widget_row.xml; do
+    tags="$(grep -oE '<[A-Za-z][A-Za-z0-9_.]*' \
+        "$PROJECT_DIR/res/layout/$layout" | tr -d '<' | sort -u)"
+    for tag in $tags; do
+        case "$REMOTE_VIEWS_ALLOWED" in
+            *" $tag "*) ;;
+            *)
+                echo "ERROR: <$tag> in res/layout/$layout is not a" \
+                     "RemoteViews-supported view type." >&2
+                echo "Use an allowlisted view (e.g. LinearLayout or" \
+                     "TextView for spacers) — see build.sh." >&2
+                exit 1
+                ;;
+        esac
+    done
+done
+echo "Widget layouts OK (RemoteViews allowlist)"
+
 echo "== Running conversion tests =="
 rm -rf "$BUILD_DIR/test-classes"
 mkdir -p "$BUILD_DIR/test-classes"

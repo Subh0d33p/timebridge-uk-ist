@@ -26,7 +26,57 @@ public final class TimeConv {
     private static final DateTimeFormatter DATE_FMT =
             DateTimeFormatter.ofPattern("EEE d MMM", Locale.UK);
 
+    /** Widget pair-list: one row every 30 minutes, 144 rows (3 days). */
+    public static final int ROW_STEP_MINUTES = 30;
+    public static final int ROW_COUNT = 144;
+    /** Index of the selected row; the list is centred on the selection. */
+    public static final int SELECTED_ROW_INDEX = ROW_COUNT / 2;
+    /** Rows visible in the widget list: previous / selected / next. */
+    public static final int VISIBLE_ROWS = 3;
+    /** First visible row when the selected pair is the middle row. */
+    public static final int FIRST_VISIBLE_ROW_INDEX =
+            SELECTED_ROW_INDEX - VISIBLE_ROWS / 2;
+    /**
+     * Centring scroll targets (see WidgetProvider): first scroll to
+     * {@code CENTER_STEP1_INDEX} (above the selection), then to
+     * {@code CENTER_STEP2_INDEX} (below it). RemoteViews
+     * setScrollPosition is smoothScrollToPosition, which stops as soon
+     * as the target is barely visible: approaching step 2 from above
+     * lands it on the bottom row, which puts the selected row in the
+     * middle of the 3 visible rows.
+     */
+    public static final int CENTER_STEP1_INDEX = SELECTED_ROW_INDEX - 2;
+    public static final int CENTER_STEP2_INDEX = SELECTED_ROW_INDEX + 1;
+
     private TimeConv() {
+    }
+
+    /**
+     * Snap an instant to the nearest half hour (ties round up). London's
+     * offset is always a whole number of hours, so snapping on the epoch
+     * grid gives UK times on :00/:30 and IST times on :30/:00 in both
+     * GMT and BST. E.g. 6:11 -&gt; 6:00, 6:16 -&gt; 6:30, 5:40 -&gt; 5:30.
+     */
+    public static Instant snapToHalfHour(Instant instant) {
+        long stepSeconds = ROW_STEP_MINUTES * 60L;
+        long snapped = Math.floorDiv(
+                instant.getEpochSecond() + stepSeconds / 2, stepSeconds)
+                * stepSeconds;
+        return Instant.ofEpochSecond(snapped);
+    }
+
+    /**
+     * Instant shown on widget row {@code index}. Rows always sit on the
+     * half-hour grid (:00/:30 UK), centred on the selection snapped to
+     * the nearest half hour — the app keeps exact minutes (12:38), and
+     * the widget centres on 12:30 without changing the app's selection.
+     * Tapping a widget row selects that half-hour pair exactly. Each
+     * row is one instant, so UK and IST times on a row always match.
+     */
+    public static Instant rowInstant(Instant selected, int index) {
+        long steps = (long) index - SELECTED_ROW_INDEX;
+        return snapToHalfHour(selected)
+                .plusSeconds(steps * ROW_STEP_MINUTES * 60L);
     }
 
     /** Result of converting one selected instant in a chosen direction. */
@@ -104,16 +154,18 @@ public final class TimeConv {
     }
 
     /**
-     * If the stored selection's source-zone date is in the past, roll it
-     * forward to the same local time today (so the widget never shows a
-     * stale date from days ago). Future selections are kept as-is.
+     * If the stored selection is stale (before yesterday in the source
+     * zone), roll it forward to the same local time today, so the widget
+     * never shows a date from days ago. Yesterday/today/future selections
+     * are kept as-is, so browsing the widget list into yesterday (or
+     * tapping an early-morning row) is not yanked back to today.
      */
     public static Instant normalizeSelected(Instant selected, boolean ukToIst,
                                             Instant now) {
         ZoneId sourceZone = ukToIst ? LONDON : KOLKATA;
         ZonedDateTime sel = selected.atZone(sourceZone);
         LocalDate today = now.atZone(sourceZone).toLocalDate();
-        if (sel.toLocalDate().isBefore(today)) {
+        if (sel.toLocalDate().isBefore(today.minusDays(1))) {
             return today.atTime(sel.toLocalTime()).atZone(sourceZone).toInstant();
         }
         return selected;

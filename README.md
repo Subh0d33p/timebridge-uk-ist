@@ -12,6 +12,7 @@ it's a plain Android app widget — it works on any Android 8+ phone,
 no Play Store and no account needed. Not affiliated with Nothing.
 
 - **Package:** `com.subhodeep.timebridge`
+- **Version:** 1.1.4
 - **minSdk 26, targetSdk 35** (runs on Android 16; edge-to-edge insets
   handled in the main activity)
 - **Permissions:** none. No network, no analytics.
@@ -22,26 +23,54 @@ no Play Store and no account needed. Not affiliated with Nothing.
 
 ## What it does
 
-Widget (4×2, resizable, black/white with a red accent dot):
+Widget (4×3 by default, resizable, black/white with a red accent):
 
-- Live **London** clock with automatic **GMT/BST** label and date, and
-  live **Kolkata (IST)** clock with date. The clocks are `TextClock`
-  views pinned to `Europe/London` / `Asia/Kolkata`, so they tick every
-  minute by themselves.
-- A difference line — "IST is 5h 30m ahead" in winter, "4h 30m" during
-  BST — always computed from the zone rules for the actual date, never
-  hardcoded.
-- Meeting converter: selected time (starts at 9:00am London today),
-  **-30m / +30m** buttons, a **UK → IST / IST → UK** direction toggle,
-  the converted time large, a **(+1 day) / (-1 day)** marker when the
-  calendar day differs, and a dot that's green when the London time is
-  9am–5pm Mon–Fri, red otherwise. Selection persists across reboots.
-- Tapping the widget body opens the app: bigger clocks and converter,
-  plus **Copy as text**, e.g. `9:00am London (GMT) = 2:30pm IST · Wed 30 Dec`.
+- Upper half: live **London** clock with automatic **GMT/BST** label and
+  date, and live **Kolkata (IST)** clock with date. The clocks are
+  `TextClock` views pinned to `Europe/London` / `Asia/Kolkata`, so they
+  tick every minute by themselves. Below them, a difference line —
+  "IST is 5h 30m ahead" in winter, "4h 30m" during BST, always computed
+  from the zone rules for the actual date, never hardcoded — and a dot
+  that's green when the selected London time is 9am–5pm Mon–Fri.
+- Lower half: **one scrollable list of matched pairs** — UK on the
+  left, IST on the right, split like the clocks above, one row every
+  30 minutes over 3 days. Exactly 3 rows are visible (fixed list
+  height, however tall the widget is resized) and the
+  **highlighted middle row is the selected pair**; because each row is
+  a single instant, the side-by-side times always match. **Swipe up or
+  down to scroll** through times; **tap a row** to select it and it
+  re-centres as the middle row. A **(+1 day) / (-1 day)** marker
+  appears on the IST time when the calendar day differs. Rows always
+  sit on the half-hour grid (**7:00 / 7:30 / 8:00** UK, :30/:00 IST):
+  an exact app selection like 12:38 centres the widget on the nearest
+  half hour (12:30) without changing the app's exact time, and tapping
+  a widget row selects that half-hour pair exactly. The selected row
+  is a subtle dark band with white text — no coloured outline.
+  Selection persists across reboots. Resizing the widget taller adds
+  breathing room around the list, never more rows.
+- Tapping the clocks at the top opens the app.
 
-Labels/converter refresh on taps, widget updates, and an inexact
-~1-minute alarm (no exact-alarm permission; Android may batch it,
-which is fine since that text changes rarely).
+App screen:
+
+- The same live clocks up top, then two side-by-side **vertical minute
+  wheels** (UK left, IST right). Scroll either wheel — the other
+  follows live to the corresponding time. Wheels snap to **1 minute**
+  (so 12:38 or 21:19 is easy), fling to jump hours, and give a
+  **haptic tick per minute** crossed, stronger at :00 and :30.
+  Haptics use `performHapticFeedback`, so the app still needs **zero
+  permissions**.
+- Tap a wheel's centre time to **type an exact time**; the
+  **:00 / :15 / :30 / :45** chips set the minute of the side you last
+  touched.
+- **Copy as text**, e.g. `9:00am London (GMT) = 2:30pm IST · Wed 30 Dec`.
+- App and widget share one selected time: the app keeps exact
+  minutes, the widget shows the nearest half-hour pair; tapping a
+  widget row sets both to that half hour.
+
+Labels refresh on widget updates and an inexact ~1-minute alarm (no
+exact-alarm permission; Android may batch it, which is fine since
+that text changes rarely). The per-minute refresh never reloads or
+re-centres the list, so it cannot interrupt scrolling.
 
 ## Install
 
@@ -95,7 +124,10 @@ into that layout — no sdkmanager needed.
 (`src/.../TimeConv.java` has no Android dependencies). It covers
 winter/summer offsets and labels, 9am conversions both seasons,
 IST → UK, midnight crossings with day markers, working-hours dot,
-copy-text format, and stale-selection rollover:
+copy-text format, stale-selection rollover, minute-precision
+conversions (12:38 London, 21:19 IST, both seasons), and the
+widget pair-list row math (144 rows / 3 days, centre = selection
+snapped to the half-hour grid, day marker):
 
 ```bash
 javac -encoding UTF-8 -d /tmp/tc \
@@ -112,8 +144,10 @@ res/                        layouts, drawables, widget info, adaptive icon
 src/com/subhodeep/timebridge/
   TimeConv.java             pure conversion logic (testable on JVM)
   State.java                SharedPreferences state shared by widget + app
-  WidgetProvider.java       AppWidgetProvider, buttons, refresh alarm
-  MainActivity.java         full-screen clocks, converter, copy-as-text
+  WidgetProvider.java       AppWidgetProvider, pair list, refresh alarm
+  PairListService.java      RemoteViewsService feeding the pair list
+  MainActivity.java         full-screen clocks, minute wheels, copy-as-text
+  TimeWheelView.java        custom vertical minute wheel (scroll/fling/snap)
 test/TimeConvTest.java
 ```
 

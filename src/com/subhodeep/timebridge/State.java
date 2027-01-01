@@ -5,7 +5,9 @@ import android.content.SharedPreferences;
 
 import java.time.Instant;
 
-/** Persisted converter state, shared by the widget and the activity. */
+/** Persisted converter state, shared by the widget and the activity.
+ *  ukToIst records which side was last touched (true = UK), which drives
+ *  copy-text order, the app chips, and stale-selection normalisation. */
 final class State {
 
     private static final String PREFS = "widget_state";
@@ -45,13 +47,4 @@ final class State {
                 .apply();
     }
 
-    void adjust(Context context, long deltaMinutes) {
-        selected = selected.plusSeconds(deltaMinutes * 60L);
-        save(context);
-    }
-
-    void toggleDirection(Context context) {
-        ukToIst = !ukToIst;
-        save(context);
-    }
 }
